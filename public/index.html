@@ -1,0 +1,902 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d1014">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="CoinBook">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<title>CoinBook</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+/* Layout: one narrow column built for a thumb. Summary on top, tabs, one card per coin, floating add button. */
+:root{
+  --bg:#0d1014; --surface:#151a21; --surface-2:#1c232c; --line:#27303b;
+  --text:#e8ebef; --muted:#8c97a7;
+  --gain:#3ccf86; --loss:#f06a5a;
+  --gain-bg:rgba(60,207,134,.13); --loss-bg:rgba(240,106,90,.13);
+  --accent:#e6b04b; --accent-ink:#1b1406; --accent-text:#e6b04b; --accent-bg:rgba(230,176,75,.14);
+  --focus:#7db4ff; --shadow:0 8px 28px rgba(0,0,0,.45);
+  --font-body:'IBM Plex Sans',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;
+  --font-num:'IBM Plex Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  color-scheme:dark;
+}
+@media (prefers-color-scheme:light){
+  :root{
+    --bg:#f3f4f6; --surface:#ffffff; --surface-2:#eef0f3; --line:#dde1e7;
+    --text:#12161c; --muted:#5b6676;
+    --gain:#0e8a4c; --loss:#c63b2b;
+    --gain-bg:rgba(14,138,76,.10); --loss-bg:rgba(198,59,43,.10);
+    --accent:#d9971c; --accent-ink:#1b1406; --accent-text:#8a5b04; --accent-bg:rgba(217,151,28,.14);
+    --focus:#2b6fd6; --shadow:0 8px 24px rgba(20,30,50,.16);
+    color-scheme:light;
+  }
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 var(--font-body);-webkit-tap-highlight-color:transparent}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.mono{font-family:var(--font-num);font-variant-numeric:tabular-nums}
+.gain{color:var(--gain)} .loss{color:var(--loss)} .flat{color:var(--muted)}
+
+.wrap{max-width:560px;margin:0 auto;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));
+  padding-top:calc(env(safe-area-inset-top,0px) + 14px);padding-bottom:calc(env(safe-area-inset-bottom,0px) + 104px)}
+
+/* top bar */
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.brand{font-weight:600;font-size:17px;letter-spacing:.01em;display:flex;align-items:center;gap:8px}
+.brand i{width:10px;height:10px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 3px var(--accent-bg)}
+.iconbtn{width:42px;height:42px;border-radius:12px;border:1px solid var(--line);background:var(--surface);display:grid;place-items:center}
+.iconbtn svg{width:20px;height:20px;stroke:var(--text);fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+
+/* summary */
+.hero{padding:22px 0 6px}
+.lab{font-size:12px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}
+.hero-val{display:flex;align-items:baseline;gap:8px;margin-top:4px;flex-wrap:wrap}
+.hero-val .cur{font-size:15px;color:var(--muted);font-weight:500}
+.hero-val .num{font-family:var(--font-num);font-weight:600;font-size:clamp(30px,9.4vw,40px);letter-spacing:-.01em;font-variant-numeric:tabular-nums}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);margin-top:18px;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.stat{padding:12px 10px 12px 0;min-width:0}
+.stat+.stat{padding-left:12px;border-left:1px solid var(--line)}
+.stat .v{font-family:var(--font-num);font-weight:600;font-size:15px;margin-top:3px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.stat .s{font-family:var(--font-num);font-size:12px;margin-top:1px}
+.meta{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:10px;font-size:13px;color:var(--muted);flex-wrap:wrap}
+.linkish{background:none;border:0;padding:6px 0;color:var(--muted);text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px}
+.status{display:flex;align-items:center;gap:7px}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--muted)}
+.dot.ok{background:var(--gain)} .dot.warn{background:var(--accent)} .dot.bad{background:var(--loss)}
+
+/* tabs */
+.tabs{display:flex;gap:6px;margin:14px 0 12px;padding:4px;background:var(--surface);border:1px solid var(--line);border-radius:14px}
+.tab{flex:1;border:0;background:none;padding:10px 6px;border-radius:10px;color:var(--muted);font-weight:500;font-size:14px;white-space:nowrap}
+.tab[aria-selected="true"]{background:var(--surface-2);color:var(--text)}
+.tab .n{font-family:var(--font-num);font-size:12px;margin-left:4px;color:var(--muted)}
+
+/* coin cards */
+.list{display:flex;flex-direction:column;gap:12px}
+.coin{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:14px}
+.coin.reached{border-color:var(--accent)}
+.coin-top{display:flex;align-items:center;gap:12px}
+.badge{flex:none;width:42px;height:42px;border-radius:50%;background:var(--surface-2);border:1px solid var(--line);display:grid;place-items:center;font-family:var(--font-num);font-weight:600;font-size:12px;color:var(--accent-text)}
+.ident{flex:1;min-width:0}
+.sym{font-weight:600;font-size:18px;line-height:1.15}
+.sub{font-size:12.5px;color:var(--muted);margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.px{text-align:right;flex:none}
+.price{font-family:var(--font-num);font-weight:600;font-size:16px;font-variant-numeric:tabular-nums;border-radius:6px;padding:0 4px;margin-right:-4px}
+.price.tick-up{animation:tu 1.1s ease-out}
+.price.tick-down{animation:td 1.1s ease-out}
+@keyframes tu{from{background:var(--gain-bg)}to{background:transparent}}
+@keyframes td{from{background:var(--loss-bg)}to{background:transparent}}
+.chg{font-family:var(--font-num);font-size:12px;margin-top:1px}
+.coin-mid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
+.coin-mid .v{font-family:var(--font-num);font-weight:600;font-size:20px;margin-top:2px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.coin-mid .r{text-align:right}
+.coin-mid .p{font-family:var(--font-num);font-size:13px;margin-top:1px}
+.target{margin-top:14px}
+.tbar{height:6px;border-radius:99px;background:var(--surface-2);overflow:hidden}
+.tbar i{display:block;height:100%;border-radius:99px;background:var(--accent)}
+.tmeta{display:flex;justify-content:space-between;gap:10px;margin-top:6px;font-size:12.5px;color:var(--muted)}
+.tmeta .mono{color:var(--text)}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border-radius:99px;background:var(--accent-bg);color:var(--accent-text);font-size:13px;font-weight:500}
+.settarget{width:100%;margin-top:14px;padding:10px;border-radius:10px;border:1px dashed var(--line);background:none;color:var(--muted);font-size:13.5px}
+.coin-actions{display:flex;gap:8px;margin-top:14px}
+.mini{flex:1;min-height:42px;border-radius:10px;border:1px solid var(--line);background:var(--surface-2);font-weight:500}
+.mini.sell{border-color:var(--accent);color:var(--accent-text);background:var(--accent-bg)}
+
+/* other lists */
+.empty{padding:34px 8px;text-align:center}
+.empty h2{margin:0 0 8px;font-size:19px}
+.empty p{margin:0 auto 18px;max-width:34ch;color:var(--muted)}
+.row{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+.row-top{display:flex;justify-content:space-between;gap:12px;align-items:baseline}
+.row .t{font-weight:600}
+.row .d{font-size:12.5px;color:var(--muted);margin-top:3px}
+.row .x{background:none;border:0;color:var(--muted);text-decoration:underline;text-underline-offset:3px;padding:8px 0 0;font-size:12.5px}
+.sumline{display:flex;justify-content:space-between;align-items:baseline;padding:2px 2px 10px}
+.note{font-size:13px;color:var(--muted);margin:2px 2px 12px}
+
+/* floating add */
+.fab{position:fixed;right:max(16px,env(safe-area-inset-right,0px));bottom:calc(16px + env(safe-area-inset-bottom,0px));
+  min-height:52px;padding:0 20px 0 16px;border:0;border-radius:99px;background:var(--accent);color:var(--accent-ink);font-weight:600;
+  display:flex;align-items:center;gap:8px;box-shadow:var(--shadow);z-index:5}
+.fab svg{width:20px;height:20px;stroke:currentColor;stroke-width:2.4;fill:none;stroke-linecap:round}
+
+/* buttons + form */
+.btn{min-height:48px;padding:0 20px;border-radius:12px;border:1px solid var(--line);background:var(--surface-2);font-weight:600}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn.danger{color:var(--loss);border-color:var(--loss);background:none}
+.btn:disabled{opacity:.6}
+label{display:block;font-size:13px;color:var(--muted);margin:14px 0 6px}
+input[type=text],input[type=password],select{width:100%;min-height:48px;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--surface-2);font-size:16px;appearance:none;-webkit-appearance:none}
+select{background-image:linear-gradient(45deg,transparent 50%,var(--muted) 50%),linear-gradient(135deg,var(--muted) 50%,transparent 50%);background-position:calc(100% - 20px) 50%,calc(100% - 15px) 50%;background-size:5px 5px;background-repeat:no-repeat;padding-right:34px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.grid2>*,.grid3>*{min-width:0}
+fieldset{border:1px solid var(--line);border-radius:12px;margin:18px 0 0;padding:0 12px 14px}
+legend{padding:0 6px;font-size:13px;color:var(--accent-text);font-weight:500}
+fieldset label{margin-top:8px;font-size:12px}
+.hint{font-size:13px;color:var(--muted);margin:8px 0 0}
+.err{min-height:20px;margin:10px 0 0;font-size:14px;color:var(--loss)}
+.sheet-actions{display:flex;gap:10px;margin-top:6px}
+.sheet-actions .btn{flex:1}
+
+dialog.sheet{border:0;padding:0;margin:auto auto 0;width:100%;max-width:560px;max-height:92dvh;overflow:auto;background:var(--surface);color:var(--text);border-radius:20px 20px 0 0;box-shadow:var(--shadow)}
+dialog.sheet::backdrop{background:rgba(4,7,11,.66)}
+@media (min-width:600px){dialog.sheet{margin:auto;border-radius:20px}}
+.sheet form,.sheet .body{padding:6px max(18px,env(safe-area-inset-left,0px)) calc(18px + env(safe-area-inset-bottom,0px)) max(18px,env(safe-area-inset-right,0px))}
+.sheet-h{display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;background:var(--surface);padding:14px 0 6px;z-index:1}
+.sheet-h h2{margin:0;font-size:19px}
+.x-btn{width:40px;height:40px;border-radius:50%;border:0;background:var(--surface-2);font-size:22px;line-height:1}
+.sheet h3{margin:24px 0 2px;font-size:13px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);font-weight:500}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px}
+.seg label{margin:0;display:block}
+.seg input{position:absolute;opacity:0;pointer-events:none}
+.seg span{display:block;text-align:center;padding:12px 8px;border-radius:10px;border:1px solid var(--line);background:var(--surface-2);color:var(--text);font-size:14px}
+.seg input:checked+span{border-color:var(--accent);background:var(--accent-bg);color:var(--accent-text);font-weight:600}
+.seg input:focus-visible+span{outline:2px solid var(--focus);outline-offset:2px}
+.switch{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid var(--line);margin:0;font-size:15px;color:var(--text)}
+.switch input{width:22px;height:22px;accent-color:var(--accent)}
+.preview{margin-top:12px;padding:12px;border-radius:10px;background:var(--surface-2);font-size:14px}
+.inline{display:flex;gap:8px}
+.inline input{flex:1}
+.inline .btn{min-height:48px;padding:0 16px;flex:none}
+.small{font-size:13px;color:var(--muted);margin:8px 0 0}
+
+/* toasts */
+#banners{position:fixed;left:0;right:0;top:calc(env(safe-area-inset-top,0px) + 8px);padding:0 max(12px,env(safe-area-inset-left,0px));display:flex;flex-direction:column;gap:8px;z-index:30;pointer-events:none}
+.banner{pointer-events:auto;max-width:540px;width:100%;margin:0 auto;background:var(--surface);border:1px solid var(--accent);border-radius:14px;padding:12px 14px;box-shadow:var(--shadow);display:flex;gap:12px;align-items:flex-start}
+.banner.stop{border-color:var(--loss)}
+.banner b{display:block}
+.banner p{margin:2px 0 0;font-size:14px;color:var(--muted)}
+.banner button{flex:none;border:0;background:var(--surface-2);border-radius:8px;min-height:36px;padding:0 12px;font-weight:500}
+#toast{position:fixed;left:50%;bottom:calc(86px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--text);color:var(--bg);padding:10px 16px;border-radius:12px;font-size:14px;z-index:40;max-width:calc(100vw - 32px);text-align:center}
+.install{margin-top:12px;padding:10px 12px;border-radius:12px;background:var(--accent-bg);color:var(--text);font-size:13.5px;display:flex;gap:10px;align-items:flex-start;justify-content:space-between}
+.install button{flex:none;border:0;background:none;text-decoration:underline;color:var(--accent-text);padding:2px 0}
+@media (prefers-reduced-motion:reduce){.price.tick-up,.price.tick-down{animation:none}}
+</style>
+</head>
+<body>
+<div id="banners" aria-live="assertive"></div>
+
+<div class="wrap">
+  <header class="top">
+    <div class="brand"><i></i>CoinBook</div>
+    <button class="iconbtn" id="openSettings" aria-label="Settings">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+    </button>
+  </header>
+
+  <section class="hero" aria-label="Portfolio summary">
+    <div class="lab">Portfolio value</div>
+    <div class="hero-val"><span class="cur">PKR</span><span class="num" id="heroValue">0</span></div>
+    <div class="stats">
+      <div class="stat"><div class="lab">Invested</div><div class="v" id="stInvested">0</div></div>
+      <div class="stat"><div class="lab">Open P/L</div><div class="v" id="stUnreal">0</div><div class="s" id="stUnrealPct"></div></div>
+      <div class="stat"><div class="lab">Booked P/L</div><div class="v" id="stReal">0</div></div>
+    </div>
+    <div class="meta">
+      <button class="linkish" id="rateBtn" type="button">USDT rate</button>
+      <span class="status"><i class="dot" id="dot"></i><span id="statusText">Connecting…</span></span>
+    </div>
+    <div class="install" id="installHint" hidden>
+      <span id="installText"></span><button type="button" id="installClose">Got it</button>
+    </div>
+  </section>
+
+  <nav class="tabs" role="tablist" aria-label="Sections">
+    <button class="tab" role="tab" data-tab="holdings" aria-selected="true">Holdings<span class="n" id="nHold">0</span></button>
+    <button class="tab" role="tab" data-tab="sold" aria-selected="false">Sold<span class="n" id="nSold">0</span></button>
+    <button class="tab" role="tab" data-tab="alerts" aria-selected="false">Alerts<span class="n" id="nAlerts">0</span></button>
+  </nav>
+
+  <main id="body" class="list"></main>
+</div>
+
+<button class="fab" id="fab" type="button"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Add coin</button>
+<div id="toast" role="status" hidden></div>
+
+<!-- Add / edit coin -->
+<dialog class="sheet" id="dlgCoin" aria-labelledby="coinTitle">
+  <form id="coinForm" autocomplete="off" novalidate>
+    <div class="sheet-h"><h2 id="coinTitle">Add coin</h2><button type="button" class="x-btn" data-close aria-label="Close">×</button></div>
+
+    <label for="fSym">Coin symbol</label>
+    <input id="fSym" type="text" list="coinList" autocapitalize="characters" autocorrect="off" spellcheck="false" placeholder="BTC, ETH, SOL…" maxlength="14">
+    <datalist id="coinList"><option value="BTC"><option value="ETH"><option value="BNB"><option value="SOL"><option value="XRP"><option value="DOGE"><option value="ADA"><option value="TRX"><option value="TON"><option value="SHIB"><option value="PEPE"><option value="LINK"><option value="AVAX"><option value="DOT"><option value="LTC"><option value="USDT"></datalist>
+
+    <div class="grid2">
+      <div><label for="fQty">How many coins</label><input id="fQty" type="text" inputmode="decimal" placeholder="e.g. 0.5"></div>
+      <div><label for="fMode">My buy price is</label>
+        <select id="fMode"><option value="pkr">Per coin, PKR</option><option value="usdt">Per coin, USDT</option><option value="total">Total paid, PKR</option></select></div>
+    </div>
+    <label for="fBuy" id="fBuyLabel">Buy price per coin (PKR)</label>
+    <input id="fBuy" type="text" inputmode="decimal" placeholder="e.g. 5000">
+    <p class="hint" id="fHint"></p>
+
+    <fieldset>
+      <legend>Alert me when</legend>
+      <div class="grid3">
+        <div><label for="fTpPct">Profit hits %</label><input id="fTpPct" type="text" inputmode="decimal" placeholder="100"></div>
+        <div><label for="fTpPrice">Price hits PKR</label><input id="fTpPrice" type="text" inputmode="decimal" placeholder="12000"></div>
+        <div><label for="fSl">Falls to PKR</label><input id="fSl" type="text" inputmode="decimal" placeholder="4000"></div>
+      </div>
+      <p class="hint">Fill any or none. Each rule alerts once, then re-arms if the price backs off 2%.</p>
+    </fieldset>
+
+    <label for="fNote">Note (optional)</label>
+    <input id="fNote" type="text" maxlength="60" placeholder="Why you bought it, plan, exchange…">
+
+    <p class="err" id="fErr" role="alert"></p>
+    <div class="sheet-actions">
+      <button type="button" class="btn danger" id="fDelete" hidden>Delete</button>
+      <button type="submit" class="btn primary" id="fSave">Save coin</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Record sale -->
+<dialog class="sheet" id="dlgSell" aria-labelledby="sellTitle">
+  <form id="sellForm" autocomplete="off" novalidate>
+    <div class="sheet-h"><h2 id="sellTitle">Record sale</h2><button type="button" class="x-btn" data-close aria-label="Close">×</button></div>
+    <p class="hint" id="sellHave"></p>
+    <label for="sQty">Coins sold</label>
+    <div class="inline"><input id="sQty" type="text" inputmode="decimal"><button type="button" class="btn" id="sAll">All</button></div>
+    <label for="sPrice">Sold at, PKR per coin</label>
+    <input id="sPrice" type="text" inputmode="decimal">
+    <div class="preview" id="sPreview">Enter the details above.</div>
+    <p class="hint">This only updates CoinBook. Sell on Binance first, then record it here.</p>
+    <p class="err" id="sErr" role="alert"></p>
+    <div class="sheet-actions"><button type="submit" class="btn primary">Record sale</button></div>
+  </form>
+</dialog>
+
+<!-- Settings -->
+<dialog class="sheet" id="dlgSettings" aria-labelledby="setTitle">
+  <div class="body">
+    <div class="sheet-h"><h2 id="setTitle">Settings</h2><button type="button" class="x-btn" data-close aria-label="Close">×</button></div>
+
+    <h3>USDT to PKR rate</h3>
+    <div class="seg" role="radiogroup" aria-label="Rate source">
+      <label><input type="radio" name="rateMode" value="auto"><span>Automatic</span></label>
+      <label><input type="radio" name="rateMode" value="manual"><span>My own rate</span></label>
+    </div>
+    <label for="sRate">Your rate (what you really get per USDT)</label>
+    <input id="sRate" type="text" inputmode="decimal" placeholder="285">
+    <p class="small" id="rateInfo"></p>
+
+    <h3>Alerts</h3>
+    <label class="switch" for="sSound">Sound<input id="sSound" type="checkbox"></label>
+    <label class="switch" for="sVibe">Vibrate<input id="sVibe" type="checkbox"></label>
+    <label class="switch" for="sWake">Keep screen on while open<input id="sWake" type="checkbox"></label>
+    <label for="sRefresh">Check prices every</label>
+    <select id="sRefresh"><option value="10">10 seconds</option><option value="15">15 seconds</option><option value="30">30 seconds</option><option value="60">1 minute</option></select>
+    <div class="sheet-actions" style="margin-top:14px">
+      <button type="button" class="btn" id="notifBtn">Allow notifications</button>
+      <button type="button" class="btn" id="testAlert">Test alert</button>
+    </div>
+    <p class="small" id="notifInfo"></p>
+
+    <h3>Server alerts (phone can be closed)</h3>
+    <p class="small" style="margin-top:6px">Your Netlify server checks prices every 5 minutes, all day, and sends you a Telegram message when a rule is hit. Enter the same sync key you set in Netlify.</p>
+    <label for="sSyncKey">Sync key</label>
+    <div class="inline"><input id="sSyncKey" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="your long secret"><button type="button" class="btn" id="syncBtn">Connect</button></div>
+    <div class="sheet-actions" style="margin-top:10px"><button type="button" class="btn" id="srvTest">Send test message</button></div>
+    <p class="small" id="srvInfo">Not connected.</p>
+
+    <h3>Telegram from this phone (only without the server)</h3>
+    <p class="small" style="margin-top:6px">Not needed when server alerts are connected. Works only while CoinBook is open.</p>
+    <label for="sTgToken">Bot token</label>
+    <input id="sTgToken" type="text" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="123456:ABC…">
+    <label for="sTgChat">Your chat ID</label>
+    <div class="inline"><input id="sTgChat" type="text" inputmode="numeric" placeholder="123456789"><button type="button" class="btn" id="tgTest">Send test</button></div>
+    <p class="small">Never put Binance keys anywhere in this app.</p>
+
+    <h3>Your data</h3>
+    <p class="small">Everything is stored in this browser on this phone. Export a backup now and then.</p>
+    <div class="sheet-actions" style="margin-top:10px">
+      <button type="button" class="btn" id="exportBtn">Export backup</button>
+      <button type="button" class="btn" id="importBtn">Import backup</button>
+    </div>
+    <input id="importFile" type="file" accept="application/json,.json" hidden>
+    <div class="sheet-actions" style="margin-top:10px"><button type="button" class="btn danger" id="wipeBtn">Erase all data</button></div>
+    <p class="small" id="dataInfo"></p>
+  </div>
+</dialog>
+
+<noscript><p style="padding:24px">CoinBook needs JavaScript to run.</p></noscript>
+
+<script>
+(() => {
+'use strict';
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const KEY = 'coinbook.v1', RATEKEY = 'coinbook.rate', HINTKEY = 'coinbook.hint';
+const HOSTS = ['https://data-api.binance.vision', 'https://api.binance.com', 'https://api1.binance.com'];
+const DEFAULTS = () => ({ holdings: [], sales: [], feed: [],
+  settings: { rateMode: 'auto', manualRate: 285, refreshSec: 15, sound: true, vibrate: true, wake: false, tgToken: '', tgChat: '', syncKey: '' } });
+
+/* ---------- state ---------- */
+function load() {
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (!raw) return DEFAULTS();
+    const d = JSON.parse(raw), base = DEFAULTS();
+    return { holdings: Array.isArray(d.holdings) ? d.holdings : [], sales: Array.isArray(d.sales) ? d.sales : [],
+      feed: Array.isArray(d.feed) ? d.feed : [], settings: { ...base.settings, ...(d.settings || {}) } };
+  } catch { return DEFAULTS(); }
+}
+function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} maybeSync(); }
+let S = load();
+let prices = {}, prevUsdt = {}, tab = 'holdings', busy = false, lastOk = 0, lastErr = null;
+let rate = { value: 0, at: 0 };
+try { const r = JSON.parse(localStorage.getItem(RATEKEY) || 'null'); if (r && r.value > 0) rate = r; } catch {}
+
+/* ---------- format ---------- */
+const nf = o => new Intl.NumberFormat('en-PK', o);
+const f0 = nf({ maximumFractionDigits: 0 }), f2 = nf({ minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const f4 = nf({ maximumSignificantDigits: 4 }), fq = nf({ maximumFractionDigits: 8 });
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const num = v => { const n = parseFloat(String(v).replace(/[,\s]/g, '')); return Number.isFinite(n) ? n : NaN; };
+const sum = a => a.reduce((x, y) => x + y, 0);
+function fmtPkr(n) {
+  if (!Number.isFinite(n)) return '—';
+  const a = Math.abs(n);
+  if (a >= 1000) return f0.format(n);
+  if (a >= 1) return f2.format(n);
+  if (a === 0) return '0';
+  return f4.format(n);
+}
+const sgn = n => n > 1e-9 ? '+' : n < -1e-9 ? '−' : '';
+const fmtSigned = n => Number.isFinite(n) ? sgn(n) + fmtPkr(Math.abs(n)) : '—';
+const fmtPct = p => Number.isFinite(p) ? sgn(p) + Math.abs(p).toFixed(Math.abs(p) >= 100 ? 0 : 1) + '%' : '—';
+const cls = n => n > 1e-9 ? 'gain' : n < -1e-9 ? 'loss' : 'flat';
+const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
+const timeStr = t => new Date(t).toLocaleTimeString('en-GB');
+const dateStr = t => new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+
+/* ---------- rate + prices ---------- */
+function currentRate() {
+  if (S.settings.rateMode === 'manual') return num(S.settings.manualRate) > 0 ? num(S.settings.manualRate) : 285;
+  return rate.value || (num(S.settings.manualRate) > 0 ? num(S.settings.manualRate) : 285);
+}
+async function fetchRate() {
+  try {
+    const r = await fetch('https://open.er-api.com/v6/latest/USD', { cache: 'no-store' });
+    const j = await r.json(), v = j && j.rates && j.rates.PKR;
+    if (v > 0) { rate = { value: v, at: Date.now() }; try { localStorage.setItem(RATEKEY, JSON.stringify(rate)); } catch {} }
+  } catch {}
+}
+async function getJSON(path) {
+  let err;
+  for (const h of HOSTS) {
+    let r;
+    try { r = await fetch(h + path, { cache: 'no-store' }); } catch (e) { err = e; continue; }
+    if (r.ok) return r.json();
+    if (r.status === 400) { const e = new Error('bad symbol'); e.bad = true; throw e; }
+    err = new Error('HTTP ' + r.status);
+  }
+  throw err || new Error('network');
+}
+async function fetchTickers(bases) {
+  const pairs = [...new Set(bases)].filter(b => b !== 'USDT').map(b => b + 'USDT');
+  const out = {};
+  if (!pairs.length) return out;
+  const apply = t => { out[t.symbol.slice(0, -4)] = { usdt: parseFloat(t.lastPrice), chg: parseFloat(t.priceChangePercent) }; };
+  try {
+    const arr = await getJSON('/api/v3/ticker/24hr?symbols=' + encodeURIComponent(JSON.stringify(pairs)));
+    arr.forEach(apply);
+  } catch (e) {
+    if (!e.bad) throw e;
+    const res = await Promise.allSettled(pairs.map(p => getJSON('/api/v3/ticker/24hr?symbol=' + p)));
+    res.forEach(r => { if (r.status === 'fulfilled') apply(r.value); });
+  }
+  return out;
+}
+async function refresh(manual) {
+  if (busy) return;
+  busy = true; renderStatus();
+  try {
+    if (S.settings.rateMode === 'auto' && Date.now() - rate.at > 30 * 60 * 1000) await fetchRate();
+    const t = await fetchTickers(S.holdings.map(h => h.sym));
+    prevUsdt = Object.fromEntries(Object.entries(prices).map(([k, v]) => [k, v.usdt]));
+    const now = Date.now();
+    for (const [k, v] of Object.entries(t)) prices[k] = { ...v, at: now };
+    prices.USDT = { usdt: 1, chg: 0, at: now };
+    lastOk = now; lastErr = null;
+    runAlerts();
+  } catch (e) { lastErr = e; }
+  busy = false; renderAll();
+  if (manual && lastErr) toast('Could not reach Binance. Check your internet.');
+}
+
+/* ---------- maths ---------- */
+function calc(h) {
+  const invested = h.qty * h.buyPkr, p = prices[h.sym];
+  if (!p) return { ready: false, invested };
+  const price = p.usdt * currentRate(), value = h.qty * price, pl = value - invested;
+  return { ready: true, price, value, invested, pl, pct: invested > 0 ? pl / invested * 100 : 0, chg: p.chg, tick: prevUsdt[h.sym] !== undefined ? Math.sign(p.usdt - prevUsdt[h.sym]) : 0 };
+}
+function levels(h) {
+  const L = [];
+  if (h.tpPct > 0) L.push({ key: 'tpPct', dir: 'up', level: h.buyPkr * (1 + h.tpPct / 100), label: 'profit reaches ' + h.tpPct + '%' });
+  if (h.tpPrice > 0) L.push({ key: 'tpPrice', dir: 'up', level: h.tpPrice, label: 'price reaches PKR ' + fmtPkr(h.tpPrice) });
+  if (h.slPrice > 0) L.push({ key: 'slPrice', dir: 'down', level: h.slPrice, label: 'price falls to PKR ' + fmtPkr(h.slPrice) });
+  return L;
+}
+
+/* ---------- alerts ---------- */
+function runAlerts() {
+  let changed = false;
+  for (const h of S.holdings) {
+    const c = calc(h); if (!c.ready) continue;
+    h.fired = h.fired || {};
+    const newly = [];
+    for (const L of levels(h)) {
+      const up = L.dir === 'up';
+      const hit = up ? c.price >= L.level : c.price <= L.level;
+      const reset = up ? c.price < L.level * 0.98 : c.price > L.level * 1.02;
+      if (hit && !h.fired[L.key]) { h.fired[L.key] = true; changed = true; newly.push(L); }
+      else if (reset && h.fired[L.key]) { h.fired[L.key] = false; changed = true; }
+    }
+    // one message per coin, even if two rules trip on the same refresh
+    for (const dir of ['up', 'down']) {
+      const group = newly.filter(l => l.dir === dir);
+      if (group.length) fire(h, group, dir === 'up', c);
+    }
+  }
+  if (changed) save();
+}
+function fire(h, group, up, c) {
+  notify({ kind: up ? 'target' : 'stop', title: up ? h.sym + ' reached your target' : h.sym + ' hit your stop level',
+    body: h.sym + ' is PKR ' + fmtPkr(c.price) + ' now, ' + fmtPct(c.pct) + ' against your buy price of PKR ' + fmtPkr(h.buyPkr) + '. Your rule: ' + group.map(g => g.label).join(' and ') + '.' });
+}
+let actx = null;
+function unlockAudio() { try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === 'suspended') actx.resume(); } catch {} }
+['pointerdown', 'keydown'].forEach(ev => addEventListener(ev, unlockAudio, { passive: true }));
+function beep() {
+  if (!actx) return;
+  const t0 = actx.currentTime;
+  [0, .22, .44].forEach((d, i) => {
+    const o = actx.createOscillator(), g = actx.createGain();
+    o.type = 'sine'; o.frequency.value = i === 2 ? 1175 : 880;
+    g.gain.setValueAtTime(.0001, t0 + d); g.gain.exponentialRampToValueAtTime(.35, t0 + d + .02); g.gain.exponentialRampToValueAtTime(.0001, t0 + d + .18);
+    o.connect(g).connect(actx.destination); o.start(t0 + d); o.stop(t0 + d + .2);
+  });
+}
+async function sendTelegram(text) {
+  const { tgToken, tgChat } = S.settings;
+  if (!tgToken || !tgChat) return null;
+  try {
+    const r = await fetch('https://api.telegram.org/bot' + encodeURIComponent(tgToken.trim()) + '/sendMessage', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ chat_id: String(tgChat).trim(), text }) });
+    return r.ok;
+  } catch { return false; }
+}
+/* ---------- server sync (Netlify function) ---------- */
+let srv = null, lastSynced = '', syncT = null;
+function rulePayload() {
+  const manual = S.settings.rateMode === 'manual';
+  return { rateMode: S.settings.rateMode, manualRate: manual ? (num(S.settings.manualRate) || 0) : 0,
+    rules: S.holdings.filter(h => h.tpPct > 0 || h.tpPrice > 0 || h.slPrice > 0)
+      .map(h => ({ sym: h.sym, buyPkr: h.buyPkr, tpPct: h.tpPct || 0, tpPrice: h.tpPrice || 0, slPrice: h.slPrice || 0 })) };
+}
+async function srvCall(method, body) {
+  try {
+    const r = await fetch('/api/sync', { method, cache: 'no-store', headers: { 'content-type': 'application/json', 'x-sync-key': S.settings.syncKey }, body: body ? JSON.stringify(body) : undefined });
+    if (!(r.headers.get('content-type') || '').includes('json')) return { ok: false, error: 'Server not found. Server alerts only work on your Netlify link.' };
+    return await r.json();
+  } catch { return { ok: false, error: 'Could not reach the server. Check your internet.' }; }
+}
+function maybeSync() {
+  if (!S.settings.syncKey) return;
+  const body = JSON.stringify(rulePayload());
+  if (body === lastSynced) return;
+  clearTimeout(syncT); syncT = setTimeout(() => doSync(body), 1500);
+}
+async function doSync(body) {
+  const res = await srvCall('POST', JSON.parse(body));
+  if (res.ok) { lastSynced = body; await loadStatus(); } else { srv = res; renderSrv(); }
+}
+async function loadStatus() {
+  if (!S.settings.syncKey) { srv = null; renderSrv(); return; }
+  srv = await srvCall('GET'); renderSrv();
+}
+const serverCovers = () => !!(S.settings.syncKey && srv && srv.ok && srv.telegram);
+function srvText() {
+  if (!S.settings.syncKey) return 'Not connected.';
+  if (!srv) return 'Checking…';
+  if (!srv.ok) return srv.error || 'Not connected.';
+  const parts = [srv.rules + ' coin rule' + (srv.rules === 1 ? '' : 's') + ' on the server'];
+  if (srv.lastOk) {
+    const mins = Math.round((Date.now() - srv.lastOk) / 60000);
+    parts.push('last price check ' + (mins < 1 ? 'just now' : mins + ' min ago'));
+    if (mins > 20) parts.push('the server looks stuck, check Netlify');
+  } else parts.push('first check within 5 minutes');
+  if (!srv.telegram) parts.push('Telegram is not set up on the server yet');
+  if (srv.lastError) parts.push('Problem: ' + srv.lastError);
+  return parts.join(' · ') + '.';
+}
+function renderSrv() { const el = $('#srvInfo'); if (el) el.textContent = srvText(); if (tab === 'alerts') renderBody(); }
+
+async function notify({ kind, title, body }) {
+  S.feed.unshift({ at: Date.now(), kind, title, body }); S.feed = S.feed.slice(0, 50); save();
+  banner(kind, title, body);
+  if (S.settings.vibrate && navigator.vibrate) navigator.vibrate([250, 120, 250, 120, 500]);
+  if (S.settings.sound) beep();
+  if ('Notification' in window && Notification.permission === 'granted') {
+    try {
+      const reg = 'serviceWorker' in navigator ? await navigator.serviceWorker.getRegistration() : null;
+      if (reg) reg.showNotification(title, { body, icon: 'icon-192.png', tag: 'coinbook-' + title, requireInteraction: true });
+      else new Notification(title, { body, icon: 'icon-192.png' });
+    } catch {}
+  }
+  if (!serverCovers()) sendTelegram(title + '\n' + body); // the server sends it otherwise, avoid a double message
+  renderTabs(); if (tab === 'alerts') renderBody();
+}
+function banner(kind, title, body) {
+  const el = document.createElement('div');
+  el.className = 'banner' + (kind === 'stop' ? ' stop' : '');
+  el.innerHTML = '<div style="flex:1;min-width:0"><b>' + esc(title) + '</b><p>' + esc(body) + '</p></div><button type="button">Dismiss</button>';
+  el.querySelector('button').onclick = () => el.remove();
+  $('#banners').appendChild(el);
+  setTimeout(() => el.remove(), 30000);
+}
+let toastT;
+function toast(msg) {
+  const t = $('#toast'); t.textContent = msg; t.hidden = false;
+  clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; }, 3200);
+}
+
+/* ---------- render ---------- */
+function renderAll() { renderHero(); renderTabs(); renderBody(); renderStatus(); }
+function renderHero() {
+  const rows = S.holdings.map(h => calc(h)), ready = rows.filter(r => r.ready);
+  const value = sum(ready.map(r => r.value)), invReady = sum(ready.map(r => r.invested));
+  const inv = sum(rows.map(r => r.invested)), unreal = value - invReady, pct = invReady > 0 ? unreal / invReady * 100 : 0;
+  const booked = sum(S.sales.map(s => (s.sellPkr - s.buyPkr) * s.qty));
+  $('#heroValue').textContent = S.holdings.length && !ready.length ? '…' : fmtPkr(value);
+  $('#stInvested').textContent = fmtPkr(inv);
+  const u = $('#stUnreal'); u.textContent = ready.length ? fmtSigned(unreal) : '—'; u.className = 'v ' + cls(unreal);
+  const up = $('#stUnrealPct'); up.textContent = ready.length ? fmtPct(pct) : ''; up.className = 's ' + cls(unreal);
+  const b = $('#stReal'); b.textContent = fmtSigned(booked); b.className = 'v ' + cls(booked);
+  const r = currentRate();
+  $('#rateBtn').textContent = '1 USDT = PKR ' + (r >= 100 ? r.toFixed(2) : r) + (S.settings.rateMode === 'manual' ? ' · yours' : ' · auto');
+}
+function renderStatus() {
+  const dot = $('#dot'), txt = $('#statusText'), every = S.settings.refreshSec * 1000;
+  if (busy && !lastOk) { dot.className = 'dot warn'; txt.textContent = 'Connecting…'; return; }
+  if (lastErr && !lastOk) { dot.className = 'dot bad'; txt.textContent = 'No connection'; return; }
+  if (lastErr) { dot.className = 'dot bad'; txt.textContent = 'Offline · last ' + timeStr(lastOk); return; }
+  const stale = Date.now() - lastOk > every * 3 + 5000;
+  dot.className = 'dot ' + (stale ? 'warn' : 'ok');
+  txt.textContent = (stale ? 'Paused · ' : 'Live · ') + timeStr(lastOk);
+}
+function renderTabs() {
+  $('#nHold').textContent = S.holdings.length; $('#nSold').textContent = S.sales.length; $('#nAlerts').textContent = S.feed.length;
+  $$('.tab').forEach(t => t.setAttribute('aria-selected', String(t.dataset.tab === tab)));
+}
+function renderBody() {
+  const el = $('#body');
+  el.innerHTML = tab === 'holdings' ? holdingsHTML() : tab === 'sold' ? soldHTML() : alertsHTML();
+}
+function holdingsHTML() {
+  if (!S.holdings.length) return '<div class="empty"><h2>Nothing tracked yet</h2><p>Add each coin you hold with the price you paid. CoinBook then shows your live profit in PKR and alerts you when a sell target is reached.</p><button class="btn primary" data-act="add" type="button">Add your first coin</button></div>';
+  const rows = S.holdings.map(h => ({ h, c: calc(h) })).sort((a, b) => (b.c.value || 0) - (a.c.value || 0));
+  return rows.map(({ h, c }) => cardHTML(h, c)).join('');
+}
+function cardHTML(h, c) {
+  const L = levels(h), ups = L.filter(l => l.dir === 'up'), downs = L.filter(l => l.dir === 'down');
+  let target = '';
+  if (ups.length && c.ready) {
+    const next = ups.reduce((a, b) => a.level < b.level ? a : b);
+    const reached = c.price >= next.level;
+    const prog = next.level > h.buyPkr ? Math.max(0, Math.min(1, (c.price - h.buyPkr) / (next.level - h.buyPkr))) : 1;
+    target = reached
+      ? '<div class="target"><span class="chip">Target reached. Time to decide.</span></div>'
+      : '<div class="target"><div class="tbar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + Math.round(prog * 100) + '"><i style="width:' + (prog * 100).toFixed(1) + '%"></i></div><div class="tmeta"><span>Target <span class="mono">PKR ' + fmtPkr(next.level) + '</span></span><span class="mono">' + Math.round(prog * 100) + '%</span></div></div>';
+  } else if (!L.length) {
+    target = '<button class="settarget" type="button" data-act="edit">Set a sell target so you get alerted</button>';
+  }
+  if (downs.length && c.ready) {
+    const s = downs[0];
+    target += '<div class="tmeta" style="margin-top:' + (target ? '8' : '14') + 'px"><span>Stop alert at <span class="mono">PKR ' + fmtPkr(s.level) + '</span></span><span class="mono ' + (c.price <= s.level ? 'loss' : '') + '">' + (c.price <= s.level ? 'Hit' : fmtPct((s.level / c.price - 1) * 100)) + '</span></div>';
+  }
+  const reached = ups.some(l => c.ready && c.price >= l.level);
+  const sub = fq.format(h.qty) + ' @ ' + fmtPkr(h.buyPkr) + (h.note ? ' · ' + esc(h.note) : '');
+  return '<article class="coin' + (reached ? ' reached' : '') + '" data-id="' + esc(h.id) + '">' +
+    '<div class="coin-top"><div class="badge" aria-hidden="true">' + esc(h.sym.slice(0, 4)) + '</div>' +
+    '<div class="ident"><div class="sym">' + esc(h.sym) + '</div><div class="sub mono">' + sub + '</div></div>' +
+    '<div class="px">' + (c.ready
+      ? '<div class="price ' + (c.tick > 0 ? 'tick-up' : c.tick < 0 ? 'tick-down' : '') + '">' + fmtPkr(c.price) + '</div><div class="chg ' + cls(c.chg) + '">' + (c.chg > 0 ? '▲ ' : c.chg < 0 ? '▼ ' : '') + Math.abs(c.chg).toFixed(2) + '% 24h</div>'
+      : '<div class="price flat">…</div><div class="chg flat">loading</div>') + '</div></div>' +
+    '<div class="coin-mid"><div><div class="lab">Value</div><div class="v">' + (c.ready ? fmtPkr(c.value) : '—') + '</div></div>' +
+    '<div class="r"><div class="lab">Profit / loss</div><div class="v ' + (c.ready ? cls(c.pl) : 'flat') + '">' + (c.ready ? fmtSigned(c.pl) : '—') + '</div><div class="p ' + (c.ready ? cls(c.pl) : 'flat') + '">' + (c.ready ? fmtPct(c.pct) : '') + '</div></div></div>' +
+    target +
+    '<div class="coin-actions"><button class="mini sell" type="button" data-act="sell">Record sale</button><button class="mini" type="button" data-act="edit">Edit</button></div></article>';
+}
+function soldHTML() {
+  if (!S.sales.length) return '<div class="empty"><h2>No sales recorded</h2><p>After you sell a coin on Binance, tap Record sale on its card. Your booked profit and loss builds up here.</p></div>';
+  const total = sum(S.sales.map(s => (s.sellPkr - s.buyPkr) * s.qty));
+  const head = '<div class="sumline"><span class="lab">Booked profit / loss</span><span class="mono ' + cls(total) + '" style="font-weight:600;font-size:18px">' + fmtSigned(total) + '</span></div>';
+  return head + [...S.sales].sort((a, b) => b.at - a.at).map(s => {
+    const pl = (s.sellPkr - s.buyPkr) * s.qty, pct = s.buyPkr > 0 ? (s.sellPkr / s.buyPkr - 1) * 100 : 0;
+    return '<div class="row" data-sale="' + esc(s.id) + '"><div class="row-top"><span class="t">' + esc(s.sym) + ' <span class="mono" style="font-weight:400;color:var(--muted)">× ' + fq.format(s.qty) + '</span></span><span class="mono ' + cls(pl) + '" style="font-weight:600">' + fmtSigned(pl) + '</span></div>' +
+      '<div class="row-top d"><span class="mono">' + fmtPkr(s.buyPkr) + ' → ' + fmtPkr(s.sellPkr) + '</span><span class="mono ' + cls(pl) + '">' + fmtPct(pct) + '</span></div>' +
+      '<div class="d">' + dateStr(s.at) + '</div><button class="x" type="button" data-act="delsale">Remove record</button></div>';
+  }).join('');
+}
+function alertsHTML() {
+  const info = '<p class="note">' + (S.settings.syncKey
+    ? 'Server alerts: ' + esc(srvText()) + ' This phone also alerts you while CoinBook is open.'
+    : 'Alerts are checked while CoinBook is open on your phone. To get them when it is closed, connect the server in Settings.') + '</p>';
+  if (!S.feed.length) return info + '<div class="empty"><h2>No alerts yet</h2><p>When a coin reaches a target or stop level you set, it shows up here, and you get a sound, a vibration and a notification.</p></div>';
+  return info + '<div class="sumline"><span class="lab">Latest first</span><button class="linkish" type="button" data-act="clearfeed">Clear</button></div>' +
+    S.feed.map(f => '<div class="row"><div class="row-top"><span class="t ' + (f.kind === 'stop' ? 'loss' : f.kind === 'target' ? '' : 'flat') + '">' + esc(f.title) + '</span><span class="mono d" style="margin:0">' + timeStr(f.at) + '</span></div><div class="d">' + esc(f.body) + ' · ' + dateStr(f.at) + '</div></div>').join('');
+}
+
+/* ---------- list actions ---------- */
+let pendingDel = null;
+$('#body').addEventListener('click', e => {
+  const b = e.target.closest('[data-act]'); if (!b) return;
+  const act = b.dataset.act, card = b.closest('[data-id]'), id = card && card.dataset.id;
+  if (act === 'add') openCoin();
+  else if (act === 'edit') openCoin(id);
+  else if (act === 'sell') openSell(id);
+  else if (act === 'clearfeed') { S.feed = []; save(); renderTabs(); renderBody(); }
+  else if (act === 'delsale') {
+    const sid = b.closest('[data-sale]').dataset.sale;
+    if (pendingDel !== sid) { pendingDel = sid; b.textContent = 'Tap again to remove'; setTimeout(() => { if (pendingDel === sid) { pendingDel = null; b.textContent = 'Remove record'; } }, 3000); return; }
+    S.sales = S.sales.filter(s => s.id !== sid); pendingDel = null; save(); renderAll();
+  }
+});
+$$('.tab').forEach(t => t.addEventListener('click', () => { tab = t.dataset.tab; renderTabs(); renderBody(); }));
+$('#fab').onclick = () => openCoin();
+$('#openSettings').onclick = openSettings;
+$('#rateBtn').onclick = openSettings;
+$$('dialog').forEach(d => {
+  d.addEventListener('click', e => { if (e.target === d) d.close(); });
+  $$('[data-close]', d).forEach(b => b.onclick = () => d.close());
+});
+
+/* ---------- add / edit coin ---------- */
+let editing = null, delArmed = false;
+const MODE = { pkr: ['Buy price per coin (PKR)', 'e.g. 5000'], usdt: ['Buy price per coin (USDT)', 'e.g. 17.5'], total: ['Total you paid (PKR)', 'e.g. 25000'] };
+function readBuy() {
+  const qty = num($('#fQty').value), v = num($('#fBuy').value), mode = $('#fMode').value;
+  if (!(qty > 0) || !(v > 0)) return null;
+  const buyPkr = mode === 'pkr' ? v : mode === 'usdt' ? v * currentRate() : v / qty;
+  return { qty, buyPkr, invested: qty * buyPkr };
+}
+function updateHint() {
+  const m = $('#fMode').value;
+  $('#fBuyLabel').textContent = MODE[m][0]; $('#fBuy').placeholder = MODE[m][1];
+  const r = readBuy();
+  $('#fHint').textContent = r ? 'Invested PKR ' + fmtPkr(r.invested) + ' · average PKR ' + fmtPkr(r.buyPkr) + ' per coin' + (m === 'usdt' ? ' (at today’s PKR ' + currentRate().toFixed(2) + ' per USDT)' : '') : '';
+}
+['fQty', 'fBuy', 'fMode'].forEach(i => $('#' + i).addEventListener('input', updateHint));
+function openCoin(id) {
+  editing = id ? S.holdings.find(h => h.id === id) : null; delArmed = false;
+  $('#coinTitle').textContent = editing ? 'Edit ' + editing.sym : 'Add coin';
+  $('#fSym').value = editing ? editing.sym : ''; $('#fSym').disabled = false;
+  $('#fQty').value = editing ? String(editing.qty) : '';
+  $('#fMode').value = 'pkr';
+  $('#fBuy').value = editing ? String(+editing.buyPkr.toPrecision(8)) : '';
+  $('#fTpPct').value = editing && editing.tpPct ? editing.tpPct : '';
+  $('#fTpPrice').value = editing && editing.tpPrice ? editing.tpPrice : '';
+  $('#fSl').value = editing && editing.slPrice ? editing.slPrice : '';
+  $('#fNote').value = editing ? editing.note || '' : '';
+  $('#fErr').textContent = ''; $('#fDelete').hidden = !editing; $('#fDelete').textContent = 'Delete';
+  updateHint(); $('#dlgCoin').showModal();
+}
+$('#fDelete').onclick = () => {
+  if (!delArmed) { delArmed = true; $('#fDelete').textContent = 'Tap again to delete'; return; }
+  S.holdings = S.holdings.filter(h => h !== editing); save(); $('#dlgCoin').close(); renderAll();
+};
+$('#coinForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const err = m => { $('#fErr').textContent = m; };
+  let sym = $('#fSym').value.trim().toUpperCase();
+  if (sym.length > 4 && sym.endsWith('USDT')) sym = sym.slice(0, -4);
+  if (!/^[A-Z0-9]{2,12}$/.test(sym)) return err('Enter the coin symbol, for example BTC.');
+  const b = readBuy();
+  if (!b) return err('Enter how many coins you have and what you paid.');
+  const opt = id => { const v = num($('#' + id).value); return v > 0 ? v : 0; };
+  const tpPct = opt('fTpPct'), tpPrice = opt('fTpPrice'), slPrice = opt('fSl'), note = $('#fNote').value.trim();
+  const btn = $('#fSave'); btn.disabled = true; err('');
+  try {
+    if (sym !== 'USDT' && (!editing || editing.sym !== sym) && !prices[sym]) {
+      let t;
+      try { t = await fetchTickers([sym]); } catch { btn.disabled = false; return err('Could not reach Binance to check this coin. Try again.'); }
+      if (!t[sym]) { btn.disabled = false; return err('Binance has no ' + sym + '/USDT market. Check the symbol.'); }
+    }
+    if (editing) {
+      Object.assign(editing, { sym, qty: b.qty, buyPkr: b.buyPkr, tpPct, tpPrice, slPrice, note, fired: {} });
+    } else {
+      const same = S.holdings.find(h => h.sym === sym);
+      if (same) {
+        const q = same.qty + b.qty;
+        same.buyPkr = (same.qty * same.buyPkr + b.invested) / q; same.qty = q;
+        if (tpPct || tpPrice || slPrice) Object.assign(same, { tpPct, tpPrice, slPrice });
+        if (note) same.note = note;
+        same.fired = {}; toast('Added to your ' + sym + ' position. Average cost updated.');
+      } else S.holdings.push({ id: uid(), sym, qty: b.qty, buyPkr: b.buyPkr, tpPct, tpPrice, slPrice, note, fired: {}, addedAt: Date.now() });
+    }
+    save(); $('#dlgCoin').close(); await refresh(); renderAll();
+  } finally { btn.disabled = false; }
+});
+
+/* ---------- record sale ---------- */
+let selling = null;
+function openSell(id) {
+  selling = S.holdings.find(h => h.id === id); if (!selling) return;
+  const c = calc(selling);
+  $('#sellTitle').textContent = 'Record ' + selling.sym + ' sale';
+  $('#sellHave').textContent = 'You hold ' + fq.format(selling.qty) + ' ' + selling.sym + ', bought at PKR ' + fmtPkr(selling.buyPkr) + '.';
+  $('#sQty').value = ''; $('#sPrice').value = c.ready ? String(+c.price.toPrecision(7)) : '';
+  $('#sErr').textContent = ''; updateSellPreview(); $('#dlgSell').showModal();
+}
+function updateSellPreview() {
+  const q = num($('#sQty').value), p = num($('#sPrice').value), el = $('#sPreview');
+  if (!selling || !(q > 0) || !(p > 0)) { el.textContent = 'Enter the details above.'; return; }
+  const pl = (p - selling.buyPkr) * q;
+  el.innerHTML = 'You receive <b class="mono">PKR ' + fmtPkr(q * p) + '</b><br>Profit / loss <b class="mono ' + cls(pl) + '">' + fmtSigned(pl) + ' (' + fmtPct((p / selling.buyPkr - 1) * 100) + ')</b>';
+}
+['sQty', 'sPrice'].forEach(i => $('#' + i).addEventListener('input', updateSellPreview));
+$('#sAll').onclick = () => { $('#sQty').value = String(selling.qty); updateSellPreview(); };
+$('#sellForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const q = num($('#sQty').value), p = num($('#sPrice').value), err = m => { $('#sErr').textContent = m; };
+  if (!(q > 0)) return err('Enter how many coins you sold.');
+  if (q > selling.qty * (1 + 1e-9)) return err('You only hold ' + fq.format(selling.qty) + ' ' + selling.sym + '.');
+  if (!(p > 0)) return err('Enter the price you sold at.');
+  S.sales.push({ id: uid(), sym: selling.sym, qty: q, buyPkr: selling.buyPkr, sellPkr: p, at: Date.now() });
+  if (q >= selling.qty * (1 - 1e-9)) S.holdings = S.holdings.filter(h => h !== selling);
+  else selling.qty = +(selling.qty - q).toPrecision(12);
+  save(); $('#dlgSell').close(); renderAll(); toast('Sale recorded. Booked ' + fmtSigned((p - selling.buyPkr) * q) + ' PKR.');
+});
+
+/* ---------- settings ---------- */
+function openSettings() {
+  const s = S.settings;
+  $$('input[name=rateMode]').forEach(r => r.checked = r.value === s.rateMode);
+  $('#sRate').value = s.manualRate; $('#sSound').checked = s.sound; $('#sVibe').checked = s.vibrate; $('#sWake').checked = s.wake;
+  $('#sRefresh').value = String(s.refreshSec); $('#sTgToken').value = s.tgToken; $('#sTgChat').value = s.tgChat; $('#sSyncKey').value = s.syncKey;
+  updateRateInfo(); updateNotifInfo(); $('#dataInfo').textContent = ''; $('#wipeBtn').textContent = 'Erase all data';
+  renderSrv(); loadStatus();
+  $('#dlgSettings').showModal();
+}
+function updateRateInfo() {
+  $('#rateInfo').textContent = S.settings.rateMode === 'auto'
+    ? 'Automatic uses the market USD/PKR rate' + (rate.value ? ' (now ' + rate.value.toFixed(2) + ')' : '') + '. Binance P2P usually pays a few rupees more, so use your own rate to match what you really receive.'
+    : 'Using your rate of PKR ' + currentRate() + ' per USDT for every price.';
+}
+function updateNotifInfo() {
+  const el = $('#notifInfo');
+  if (!('Notification' in window)) el.textContent = 'Notifications are not supported here. On iPhone, add CoinBook to your Home Screen first, then open it from there.';
+  else el.textContent = Notification.permission === 'granted' ? 'Notifications are on.' : Notification.permission === 'denied' ? 'Notifications are blocked. Allow them in your browser or phone settings.' : 'Allow notifications to get a popup even when another app is on screen (CoinBook must still be open in the background).';
+}
+$$('input[name=rateMode]').forEach(r => r.onchange = () => { S.settings.rateMode = r.value; save(); updateRateInfo(); renderAll(); if (r.value === 'auto') fetchRate().then(() => { updateRateInfo(); renderAll(); }); });
+$('#sRate').oninput = e => { const v = num(e.target.value); if (v > 0) { S.settings.manualRate = v; save(); updateRateInfo(); renderAll(); } };
+$('#sSound').onchange = e => { S.settings.sound = e.target.checked; save(); };
+$('#sVibe').onchange = e => { S.settings.vibrate = e.target.checked; save(); };
+$('#sWake').onchange = e => { S.settings.wake = e.target.checked; save(); applyWake(); };
+$('#sRefresh').onchange = e => { S.settings.refreshSec = +e.target.value; save(); schedule(); };
+$('#sTgToken').onchange = e => { S.settings.tgToken = e.target.value.trim(); save(); };
+$('#sTgChat').onchange = e => { S.settings.tgChat = e.target.value.trim(); save(); };
+$('#notifBtn').onclick = async () => { if ('Notification' in window) { try { await Notification.requestPermission(); } catch {} } updateNotifInfo(); };
+$('#testAlert').onclick = () => { unlockAudio(); notify({ kind: 'test', title: 'Test alert', body: 'If you can see and hear this, your alerts work.' }); };
+$('#tgTest').onclick = async () => {
+  S.settings.tgToken = $('#sTgToken').value.trim(); S.settings.tgChat = $('#sTgChat').value.trim(); save();
+  if (!S.settings.tgToken || !S.settings.tgChat) return toast('Enter the bot token and your chat ID first.');
+  const ok = await sendTelegram('CoinBook test: Telegram alerts are connected.');
+  toast(ok ? 'Sent. Check Telegram.' : 'Telegram refused it. Check the token, the chat ID, and that you pressed Start on your bot.');
+};
+$('#syncBtn').onclick = async () => {
+  const key = $('#sSyncKey').value.trim();
+  S.settings.syncKey = key; lastSynced = ''; save(); clearTimeout(syncT);
+  if (!key) { srv = null; renderSrv(); return toast('Server alerts turned off on this phone.'); }
+  $('#srvInfo').textContent = 'Connecting…';
+  await doSync(JSON.stringify(rulePayload()));
+  toast(srv && srv.ok ? 'Connected. Your rules are on the server.' : (srv && srv.error) || 'Could not connect.');
+};
+$('#srvTest').onclick = async () => {
+  if (!S.settings.syncKey) return toast('Enter your sync key and tap Connect first.');
+  const r = await srvCall('POST', { action: 'test' });
+  toast(r.ok ? 'Sent. Check Telegram.' : r.error || 'The server could not send the message.');
+};
+$('#exportBtn').onclick = () => {
+  const safe = { ...S, settings: { ...S.settings, tgToken: '', tgChat: '', syncKey: '' } }; // keep secrets out of backup files
+  const blob = new Blob([JSON.stringify({ app: 'coinbook', version: 1, exportedAt: new Date().toISOString(), data: safe }, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'coinbook-backup-' + new Date().toISOString().slice(0, 10) + '.json';
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  $('#dataInfo').textContent = 'Backup saved to your downloads.';
+};
+$('#importBtn').onclick = () => $('#importFile').click();
+$('#importFile').onchange = e => {
+  const f = e.target.files[0]; if (!f) return;
+  const rd = new FileReader();
+  rd.onload = () => {
+    try {
+      const j = JSON.parse(rd.result), d = j.data || j;
+      if (!Array.isArray(d.holdings)) throw new Error('shape');
+      const base = DEFAULTS();
+      const keep = { tgToken: S.settings.tgToken, tgChat: S.settings.tgChat, syncKey: S.settings.syncKey };
+      S = { holdings: d.holdings, sales: Array.isArray(d.sales) ? d.sales : [], feed: Array.isArray(d.feed) ? d.feed : [], settings: { ...base.settings, ...(d.settings || {}), ...keep } };
+      save(); schedule(); renderAll(); refresh(); $('#dataInfo').textContent = 'Imported ' + S.holdings.length + ' coins and ' + S.sales.length + ' sales.';
+    } catch { $('#dataInfo').textContent = 'That file is not a CoinBook backup.'; }
+    e.target.value = '';
+  };
+  rd.readAsText(f);
+};
+let wipeArmed = false;
+$('#wipeBtn').onclick = () => {
+  if (!wipeArmed) { wipeArmed = true; $('#wipeBtn').textContent = 'Tap again to erase everything'; setTimeout(() => { wipeArmed = false; $('#wipeBtn').textContent = 'Erase all data'; }, 3500); return; }
+  wipeArmed = false; S = DEFAULTS(); prices = {}; save(); renderAll(); $('#dlgSettings').close(); toast('All data erased.');
+};
+
+/* ---------- keep awake, polling, install hint ---------- */
+let wl = null;
+async function applyWake() {
+  try {
+    if (S.settings.wake && document.visibilityState === 'visible' && 'wakeLock' in navigator) { if (!wl) { wl = await navigator.wakeLock.request('screen'); wl.addEventListener('release', () => { wl = null; }); } }
+    else if (wl) { await wl.release(); wl = null; }
+  } catch {}
+}
+let timer = null;
+function schedule() { clearInterval(timer); timer = setInterval(() => { if (document.visibilityState === 'visible') refresh(); renderStatus(); }, Math.max(5, S.settings.refreshSec) * 1000); }
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { refresh(); applyWake(); } });
+addEventListener('online', () => refresh());
+
+(function installHint() {
+  const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+  let seen = false; try { seen = localStorage.getItem(HINTKEY) === '1'; } catch {}
+  if (standalone || seen) return;
+  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  $('#installText').textContent = ios ? 'Install it: tap Share, then Add to Home Screen. It then opens like an app.' : 'Install it: open the browser menu (⋮) and choose Install app or Add to Home screen.';
+  $('#installHint').hidden = false;
+  $('#installClose').onclick = () => { $('#installHint').hidden = true; try { localStorage.setItem(HINTKEY, '1'); } catch {} };
+})();
+
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
+
+/* ---------- start ---------- */
+renderAll(); schedule(); applyWake();
+if (S.settings.rateMode === 'auto' && !rate.value) fetchRate().then(renderAll);
+refresh();
+maybeSync(); loadStatus();
+setInterval(() => { if (document.visibilityState === 'visible') loadStatus(); }, 5 * 60 * 1000);
+window.__coinbook = { calc, levels, fmtPkr, fmtPct, fmtSigned, get state() { return S; }, set prices(v) { prices = v; }, renderAll };
+})();
+</script>
+</body>
+</html>
